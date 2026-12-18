@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/booksheets.tsx","./src/components/booklet.tsx","./src/components/dynamicbackdrop.tsx","./src/components/logo4d.tsx","./src/components/pageartworks.tsx","./src/data/bookpages.ts","./src/types/book.ts"],"version":"5.9.3"}
