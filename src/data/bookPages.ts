@@ -7,17 +7,12 @@ export const BOOK_SPREADS: BookSpreadInfo[] = [
     subtitle: '4D Engineering Monograph',
     theme: {
       id: 'cover',
-      label: 'Isometric Lattice',
       chapter: 'Front Cover',
-      pattern: 'isometric-lattice',
       bgBase: '#1b1714',
       bgGradient:
         'radial-gradient(circle at 28% 35%, rgba(44, 78, 168, 0.34), transparent 55%), radial-gradient(circle at 75% 70%, rgba(168, 146, 120, 0.18), transparent 55%), linear-gradient(145deg, #241d18 0%, #151210 100%)',
-      patternColor: 'rgba(138, 172, 255, 0.24)',
-      patternSecondary: 'rgba(225, 220, 210, 0.08)',
       accentColor: '#3b66d4',
       glowColor: 'rgba(46, 86, 190, 0.35)',
-      isDarkBackdrop: true,
     },
   },
   {
@@ -26,17 +21,12 @@ export const BOOK_SPREADS: BookSpreadInfo[] = [
     subtitle: 'Inside Cover & Preface',
     theme: {
       id: 'origins',
-      label: 'Architectural Dot Matrix',
       chapter: '01 — Studio Origins',
-      pattern: 'editorial-dots',
       bgBase: '#131b2e',
       bgGradient:
         'radial-gradient(circle at 22% 45%, rgba(46, 82, 178, 0.44), transparent 56%), radial-gradient(circle at 82% 40%, rgba(235, 228, 214, 0.14), transparent 50%), linear-gradient(135deg, #101728 0%, #192238 55%, #1d1e24 100%)',
-      patternColor: 'rgba(120, 165, 255, 0.22)',
-      patternSecondary: 'rgba(255, 255, 255, 0.08)',
       accentColor: '#4f7df3',
       glowColor: 'rgba(47, 89, 201, 0.4)',
-      isDarkBackdrop: true,
     },
   },
   {
@@ -45,17 +35,12 @@ export const BOOK_SPREADS: BookSpreadInfo[] = [
     subtitle: 'Visualizing the Idea',
     theme: {
       id: 'visualization',
-      label: 'Parametric Wave Mesh',
       chapter: '02 — Visualizing the Idea',
-      pattern: 'parametric-waves',
       bgBase: '#070b14',
       bgGradient:
         'radial-gradient(circle at 30% 50%, rgba(14, 116, 234, 0.35), transparent 55%), radial-gradient(circle at 75% 50%, rgba(56, 189, 248, 0.14), transparent 50%), linear-gradient(160deg, #05080f 0%, #0b1220 55%, #10151f 100%)',
-      patternColor: 'rgba(56, 189, 248, 0.26)',
-      patternSecondary: 'rgba(59, 130, 246, 0.12)',
       accentColor: '#38bdf8',
       glowColor: 'rgba(14, 165, 233, 0.35)',
-      isDarkBackdrop: true,
     },
   },
   {
@@ -64,17 +49,12 @@ export const BOOK_SPREADS: BookSpreadInfo[] = [
     subtitle: 'One Step Beyond',
     theme: {
       id: 'beyond',
-      label: 'Triangular Truss',
       chapter: '03 — One Step Beyond',
-      pattern: 'triangular-truss',
       bgBase: '#1e1d1b',
       bgGradient:
         'radial-gradient(circle at 68% 35%, rgba(54, 88, 178, 0.28), transparent 52%), radial-gradient(circle at 25% 65%, rgba(214, 206, 192, 0.14), transparent 55%), linear-gradient(135deg, #25221e 0%, #191817 100%)',
-      patternColor: 'rgba(186, 198, 224, 0.2)',
-      patternSecondary: 'rgba(67, 108, 212, 0.14)',
       accentColor: '#3d63c9',
       glowColor: 'rgba(61, 99, 201, 0.3)',
-      isDarkBackdrop: true,
     },
   },
   {
@@ -83,17 +63,12 @@ export const BOOK_SPREADS: BookSpreadInfo[] = [
     subtitle: 'Structural Blueprint',
     theme: {
       id: 'precision',
-      label: 'Blueprint Orthogonal Grid',
       chapter: '04 — Structural Systems',
-      pattern: 'blueprint-grid',
       bgBase: '#0b1824',
       bgGradient:
         'radial-gradient(circle at 35% 40%, rgba(20, 184, 166, 0.24), transparent 52%), radial-gradient(circle at 75% 65%, rgba(37, 99, 235, 0.22), transparent 55%), linear-gradient(145deg, #08121c 0%, #0e1e2c 100%)',
-      patternColor: 'rgba(45, 212, 191, 0.22)',
-      patternSecondary: 'rgba(96, 165, 250, 0.1)',
       accentColor: '#2dd4bf',
       glowColor: 'rgba(20, 184, 166, 0.32)',
-      isDarkBackdrop: true,
     },
   },
   {
@@ -102,17 +77,12 @@ export const BOOK_SPREADS: BookSpreadInfo[] = [
     subtitle: 'Edition & Specs',
     theme: {
       id: 'colophon',
-      label: 'Radial Precision Compass',
       chapter: '05 — Colophon',
-      pattern: 'radial-compass',
       bgBase: '#1b1a18',
       bgGradient:
         'radial-gradient(circle at 50% 45%, rgba(180, 168, 148, 0.2), transparent 58%), radial-gradient(circle at 20% 20%, rgba(58, 92, 178, 0.18), transparent 45%), linear-gradient(150deg, #22201d 0%, #141312 100%)',
-      patternColor: 'rgba(220, 212, 198, 0.2)',
-      patternSecondary: 'rgba(100, 136, 224, 0.12)',
       accentColor: '#c9bfa8',
       glowColor: 'rgba(201, 191, 168, 0.24)',
-      isDarkBackdrop: true,
     },
   },
   {
@@ -121,17 +91,12 @@ export const BOOK_SPREADS: BookSpreadInfo[] = [
     subtitle: 'Closed Edition',
     theme: {
       id: 'back-cover',
-      label: 'Minimalist Lattice',
       chapter: 'Back Cover',
-      pattern: 'isometric-lattice',
       bgBase: '#171614',
       bgGradient:
         'radial-gradient(circle at 60% 45%, rgba(160, 155, 145, 0.22), transparent 55%), radial-gradient(circle at 30% 65%, rgba(44, 78, 168, 0.2), transparent 50%), linear-gradient(145deg, #201e1b 0%, #121110 100%)',
-      patternColor: 'rgba(205, 200, 190, 0.18)',
-      patternSecondary: 'rgba(90, 128, 222, 0.1)',
       accentColor: '#98a6c9',
       glowColor: 'rgba(152, 166, 201, 0.25)',
-      isDarkBackdrop: true,
     },
   },
 ];

@@ -1,250 +1,484 @@
-import React, { useEffect, useState } from 'react';
-import { PatternKind, SpreadTheme } from '../types/book';
+import React, { useEffect, useRef, useState } from 'react';
 
-interface DynamicBackdropProps {
-  theme: SpreadTheme;
-  patternEnabled: boolean;
+interface WavePattern {
+  id:
+    | 'diagonal'
+    | 'cascade-down'
+    | 'ripple'
+    | 'sweep-right'
+    | 'spiral'
+    | 'cascade-up'
+    | 'checker'
+    | 'sweep-left';
+  period: number;
+  color: [number, number, number];
+  blob: { top: string; left: string; size: string };
 }
 
-const PATTERN_TYPES: PatternKind[] = [
-  'isometric-lattice',
-  'editorial-dots',
-  'parametric-waves',
-  'triangular-truss',
-  'blueprint-grid',
-  'radial-compass',
+export const WAVE_PATTERNS: WavePattern[] = [
+  { id: 'diagonal', period: 3.0, color: [18, 223, 234], blob: { top: '42%', left: '-6%', size: '40vw' } },
+  { id: 'cascade-down', period: 2.6, color: [20, 228, 238], blob: { top: '68%', left: '18%', size: '44vw' } },
+  { id: 'ripple', period: 4.2, color: [25, 235, 245], blob: { top: '28%', left: '38%', size: '36vw' } },
+  { id: 'sweep-right', period: 2.4, color: [15, 210, 228], blob: { top: '50%', left: '58%', size: '42vw' } },
+  { id: 'spiral', period: 5.0, color: [22, 220, 235], blob: { top: '22%', left: '12%', size: '38vw' } },
+  { id: 'cascade-up', period: 2.6, color: [18, 215, 225], blob: { top: '12%', left: '48%', size: '34vw' } },
+  { id: 'checker', period: 2.8, color: [20, 230, 240], blob: { top: '55%', left: '72%', size: '46vw' } },
+  { id: 'sweep-left', period: 2.4, color: [15, 210, 228], blob: { top: '38%', left: '6%', size: '40vw' } },
 ];
 
-export const DynamicBackdrop: React.FC<DynamicBackdropProps> = ({
-  theme,
-  patternEnabled,
-}) => {
-  const [pointer, setPointer] = useState({ x: 0, y: 0 });
+const CELL_W = 80;
+const CELL_H = 64;
+
+const SHAPE_POINTS: [number, number][] = [
+  [0.5, 0],
+  [0.525, 0.6],
+  [1.0, 1.0],
+  [0.5, 0.65],
+  [0, 1.0],
+  [0, 1.0],
+  [0.475, 0.6],
+];
+
+const OPACITY_MIN = 0.12;
+const OPACITY_MAX = 0.9;
+const BURST_DURATION = 1.4;
+
+function wavePhaseDelay(
+  x: number,
+  y: number,
+  patternId: WavePattern['id'],
+  cssW: number,
+  cssH: number
+) {
+  const col = x / CELL_W;
+  const row = y / CELL_H;
+  const cx = cssW / 2;
+  const cy = cssH / 2;
+  const dist = Math.hypot(x - cx, y - cy);
+  const angle = Math.atan2(y - cy, x - cx);
+
+  switch (patternId) {
+    case 'cascade-down':
+      return row * 0.14;
+    case 'cascade-up':
+      return ((cssH - y) / CELL_H) * 0.14;
+    case 'sweep-right':
+      return col * 0.14;
+    case 'sweep-left':
+      return ((cssW - x) / CELL_W) * 0.14;
+    case 'ripple':
+      return (dist / CELL_W) * 0.1;
+    case 'spiral':
+      return (angle / (2 * Math.PI) + 1 + dist / (CELL_W * 6)) * 0.55;
+    case 'checker':
+      return ((Math.floor(col) + Math.floor(row)) % 2) * 0.75;
+    case 'diagonal':
+    default:
+      return col * 0.12 + row * 0.06;
+  }
+}
+
+function burstPhase(
+  x: number,
+  y: number,
+  patternId: WavePattern['id'],
+  cssW: number,
+  cssH: number
+) {
+  const cx = cssW / 2;
+  const cy = cssH / 2;
+  const dist = Math.hypot(x - cx, y - cy);
+  const maxDist = Math.hypot(cx, cy) || 1;
+  const angle = Math.atan2(y - cy, x - cx);
+
+  switch (patternId) {
+    case 'cascade-down':
+      return y / cssH;
+    case 'cascade-up':
+      return 1 - y / cssH;
+    case 'sweep-right':
+      return x / cssW;
+    case 'sweep-left':
+      return 1 - x / cssW;
+    case 'ripple':
+      return dist / maxDist;
+    case 'spiral':
+      return (angle / (2 * Math.PI) + 1 + dist / maxDist) / 2;
+    case 'checker':
+      return ((x / CELL_W + y / CELL_H) % 2) / 2;
+    case 'diagonal':
+    default:
+      return (x / cssW + y / cssH) / 2;
+  }
+}
+
+function burstBoost(
+  x: number,
+  y: number,
+  patternId: WavePattern['id'],
+  cssW: number,
+  cssH: number,
+  progress: number
+) {
+  const front = progress * 1.25;
+  const phase = burstPhase(x, y, patternId, cssW, cssH);
+  const dist = Math.abs(phase - front);
+  if (dist > 0.18) return 0;
+  const falloff = 1 - dist / 0.18;
+  return falloff * falloff * 0.55;
+}
+
+interface DynamicBackdropProps {
+  spreadIndex: number;
+}
+
+export const DynamicBackdrop: React.FC<DynamicBackdropProps> = ({ spreadIndex }) => {
+  const [wavePattern, setWavePattern] = useState<WavePattern>(WAVE_PATTERNS[0]);
+  const prevSpreadRef = useRef(spreadIndex);
+  const navCountRef = useRef(0);
+
+  const patternRef = useRef(wavePattern);
+  const burstStartRef = useRef<number | null>(null);
+  const prevPatternIdRef = useRef(wavePattern.id);
+  const [blobPulse, setBlobPulse] = useState(false);
+
+  const baseCanvasRef = useRef<HTMLCanvasElement>(null);
+  const waveCanvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Cycle wave pattern on every spread navigation (matching mtms-presentation)
+  useEffect(() => {
+    if (spreadIndex !== prevSpreadRef.current) {
+      prevSpreadRef.current = spreadIndex;
+      navCountRef.current += 1;
+      setWavePattern(WAVE_PATTERNS[navCountRef.current % WAVE_PATTERNS.length]);
+    }
+  }, [spreadIndex]);
 
   useEffect(() => {
-    const handleMove = (e: PointerEvent) => {
-      const nx = (e.clientX / window.innerWidth - 0.5) * 2;
-      const ny = (e.clientY / window.innerHeight - 0.5) * 2;
-      setPointer({ x: nx, y: ny });
+    patternRef.current = wavePattern;
+    if (wavePattern.id !== prevPatternIdRef.current) {
+      prevPatternIdRef.current = wavePattern.id;
+      burstStartRef.current = performance.now();
+      const pulseOn = window.setTimeout(() => setBlobPulse(true), 0);
+      const pulseOff = window.setTimeout(() => setBlobPulse(false), 700);
+      return () => {
+        window.clearTimeout(pulseOn);
+        window.clearTimeout(pulseOff);
+      };
+    }
+  }, [wavePattern]);
+
+  const blob = wavePattern.blob;
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const baseCanvas = baseCanvasRef.current;
+    const waveCanvas = waveCanvasRef.current;
+    if (!container || !baseCanvas || !waveCanvas) return;
+
+    const baseCtx = baseCanvas.getContext('2d');
+    const waveCtx = waveCanvas.getContext('2d');
+    if (!baseCtx || !waveCtx) return;
+
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+
+    let placements: { x: number; y: number; flip: boolean }[] = [];
+    let rafId: number | null = null;
+    let running = false;
+    let visible = true;
+
+    const tileImg = new Image();
+    let tileReady = false;
+
+    const buildLayout = () => {
+      const cssW = container.clientWidth;
+      const cssH = container.clientHeight;
+      const cols = Math.ceil(cssW / CELL_W) + 1;
+      const rows = Math.ceil(cssH / CELL_H) + 1;
+
+      placements = [];
+      for (let row = 0; row < rows; row++) {
+        const y = row * CELL_H;
+        for (let col = 0; col <= cols; col++) {
+          const x = col * CELL_W;
+          placements.push({ x, y, flip: false });
+          placements.push({ x: x - CELL_W / 2, y, flip: true });
+        }
+      }
     };
-    window.addEventListener('pointermove', handleMove, { passive: true });
-    return () => window.removeEventListener('pointermove', handleMove);
+
+    const drawBase = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cssW = container.clientWidth;
+      const cssH = container.clientHeight;
+
+      [baseCanvas, waveCanvas].forEach((c) => {
+        c.width = Math.max(1, Math.round(cssW * dpr));
+        c.height = Math.max(1, Math.round(cssH * dpr));
+        c.style.width = `${cssW}px`;
+        c.style.height = `${cssH}px`;
+      });
+
+      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      waveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      buildLayout();
+
+      baseCtx.clearRect(0, 0, cssW, cssH);
+      if (!tileReady) return;
+
+      for (const p of placements) {
+        baseCtx.save();
+        if (p.flip) {
+          baseCtx.translate(p.x + CELL_W, p.y + CELL_H);
+          baseCtx.rotate(Math.PI);
+          baseCtx.drawImage(tileImg, 0, 0, CELL_W, CELL_H);
+        } else {
+          baseCtx.drawImage(tileImg, p.x, p.y, CELL_W, CELL_H);
+        }
+        baseCtx.restore();
+      }
+    };
+
+    const traceShape = (
+      ctx: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      flip: boolean
+    ) => {
+      ctx.beginPath();
+      for (let i = 0; i < SHAPE_POINTS.length; i++) {
+        const [nx, ny] = SHAPE_POINTS[i];
+        const px = flip ? 1 - nx : nx;
+        const py = flip ? 1 - ny : ny;
+        const cx = x + px * CELL_W;
+        const cy = y + py * CELL_H;
+        if (i === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      }
+      ctx.closePath();
+    };
+
+    const drawWave = (timeMs: number) => {
+      const cssW = container.clientWidth;
+      const cssH = container.clientHeight;
+      const { id, period, color } = patternRef.current;
+      const timeSec = timeMs / 1000;
+      const wavePeriod = period ?? 3;
+
+      waveCtx.clearRect(0, 0, cssW, cssH);
+      waveCtx.fillStyle = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
+
+      let burstProgress = 1;
+      if (burstStartRef.current != null) {
+        burstProgress =
+          (timeMs - burstStartRef.current) / (BURST_DURATION * 1000);
+        if (burstProgress >= 1) {
+          burstStartRef.current = null;
+          burstProgress = 1;
+        }
+      }
+
+      for (const { x, y, flip } of placements) {
+        const delay = wavePhaseDelay(x, y, id, cssW, cssH);
+        let p = ((timeSec - delay) % wavePeriod) / wavePeriod;
+        if (p < 0) p += 1;
+        const eased = 0.5 - 0.5 * Math.cos(p * 2 * Math.PI);
+        let alpha = OPACITY_MIN + (OPACITY_MAX - OPACITY_MIN) * eased;
+
+        if (burstProgress < 1) {
+          alpha = Math.min(
+            1,
+            alpha + burstBoost(x, y, id, cssW, cssH, burstProgress)
+          );
+        }
+
+        waveCtx.globalAlpha = alpha;
+        traceShape(waveCtx, x, y, flip);
+        waveCtx.fill();
+      }
+      waveCtx.globalAlpha = 1;
+    };
+
+    const loop = (now: number) => {
+      if (!running) return;
+      drawWave(now);
+      rafId = requestAnimationFrame(loop);
+    };
+
+    const startLoop = () => {
+      if (running || reduceMotion || !visible) return;
+      running = true;
+      rafId = requestAnimationFrame(loop);
+    };
+
+    const stopLoop = () => {
+      running = false;
+      if (rafId != null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) stopLoop();
+      else startLoop();
+    };
+
+    const resizeObserver = new ResizeObserver(() => {
+      drawBase();
+      if (reduceMotion || !running) drawWave(performance.now());
+    });
+    resizeObserver.observe(container);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          visible = entries[0]?.isIntersecting ?? true;
+          if (visible) startLoop();
+          else stopLoop();
+        },
+        { threshold: 0 }
+      );
+      intersectionObserver.observe(container);
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    tileImg.onload = () => {
+      tileReady = true;
+      drawBase();
+      if (reduceMotion) drawWave(0);
+      else startLoop();
+    };
+    tileImg.src = '/triangle.svg';
+
+    if (tileImg.complete && tileImg.naturalWidth > 0) {
+      tileReady = true;
+      drawBase();
+      if (reduceMotion) drawWave(0);
+      else startLoop();
+    }
+
+    return () => {
+      stopLoop();
+      resizeObserver.disconnect();
+      if (intersectionObserver) intersectionObserver.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   return (
     <div
+      ref={containerRef}
       className="backdrop-root"
-      style={{ backgroundColor: theme.bgBase }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        overflow: 'hidden',
+        pointerEvents: 'none',
+        background: '#06070c',
+      }}
       aria-hidden="true"
     >
-      {/* Animated ambient gradient wash */}
-      <div
-        className="backdrop-gradient"
-        style={{ backgroundImage: theme.bgGradient }}
+      <style>{`
+        @keyframes bgBlobMain {
+          0%   { transform: translate(-32%, -52%) scale(1);    opacity: 0.85; }
+          50%  { transform: translate(-22%, -42%) scale(1.14); opacity: 1;    }
+          100% { transform: translate(-32%, -52%) scale(1);    opacity: 0.85; }
+        }
+        @keyframes bgBlobAccent {
+          0%   { transform: translate(0, 0) scale(1);          opacity: 0.45; }
+          50%  { transform: translate(60px, -40px) scale(1.2); opacity: 0.8;  }
+          100% { transform: translate(0, 0) scale(1);          opacity: 0.45; }
+        }
+        .bg-darken {
+          position: absolute; inset: 0;
+          background:
+            linear-gradient(90deg, rgba(5,7,12,0.82) 0%, rgba(5,7,12,0.45) 42%, rgba(5,7,12,0.18) 100%),
+            linear-gradient(0deg, rgba(5,7,12,0.55) 0%, rgba(5,7,12,0) 45%);
+        }
+        .bg-grade-overlay {
+          position: absolute; inset: 0; mix-blend-mode: overlay;
+          background: linear-gradient(54deg, rgba(25, 27, 52, 0.21) 38%, rgb(115,115,115) 102%);
+        }
+        .bg-grade-soft {
+          position: absolute; inset: 0; mix-blend-mode: soft-light;
+          background: linear-gradient(55deg, rgb(25,27,52) 16%, rgb(115,115,115) 77%);
+        }
+        .bg-blob-main {
+          position: absolute;
+          border-radius: 50%;
+          background: radial-gradient(
+            circle at 50% 50%,
+            #2D9297 0%,
+            #2D9297 14%,
+            rgba(45, 146, 151, 0.88) 26%,
+            #212E60 48%,
+            rgba(17, 22, 61, 0.72) 68%,
+            rgba(17, 22, 61, 0) 82%
+          );
+          filter: blur(90px) saturate(1.15);
+          mix-blend-mode: screen;
+          animation: bgBlobMain 14s ease-in-out infinite;
+          transition:
+            top 1.35s cubic-bezier(0.4, 0, 0.2, 1),
+            left 1.35s cubic-bezier(0.4, 0, 0.2, 1),
+            width 1.35s cubic-bezier(0.4, 0, 0.2, 1),
+            height 1.35s cubic-bezier(0.4, 0, 0.2, 1),
+            opacity 0.55s ease;
+          max-width: 1000px;
+          max-height: 1000px;
+        }
+        @keyframes bgBlobNavShift {
+          0%   { opacity: 0.55; filter: blur(90px) saturate(1.4) brightness(1.25); }
+          100% { opacity: 0.85; filter: blur(90px) saturate(1.15) brightness(1); }
+        }
+        .bg-blob-main.is-nav-shift {
+          animation: bgBlobNavShift 0.75s ease-out, bgBlobMain 14s ease-in-out infinite;
+        }
+        .bg-blob-accent {
+          position: absolute; top: 8%; right: 14%;
+          width: 26vw; height: 26vw; max-width: 460px; max-height: 460px;
+          border-radius: 50%;
+          background: radial-gradient(circle at 50% 50%,
+            rgba(47,174,143,0.6) 0%,
+            rgba(47,174,143,0) 70%);
+          filter: blur(70px);
+          mix-blend-mode: screen;
+          animation: bgBlobAccent 18s ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .bg-blob-main, .bg-blob-accent { animation: none; transition: none; }
+        }
+      `}</style>
+
+      <canvas
+        ref={baseCanvasRef}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+      />
+      <canvas
+        ref={waveCanvasRef}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
       />
 
-      {/* Subtle architectural vignette and studio desk grain */}
-      <div className="backdrop-vignette" />
+      <div className="bg-darken" />
+      <div className="bg-grade-overlay" />
+      <div className="bg-grade-soft" />
 
-      {/* Morphing geometric pattern layers — cross-faded with scale & rotation */}
-      {patternEnabled && (
-        <div
-          className="backdrop-patterns"
-          style={{
-            transform: `translate3d(${pointer.x * -14}px, ${pointer.y * -10}px, 0)`,
-          }}
-        >
-          {PATTERN_TYPES.map((kind) => {
-            const isActive = theme.pattern === kind;
-            return (
-              <div
-                key={kind}
-                className={`pattern-layer ${isActive ? 'is-active' : ''}`}
-              >
-                <PatternCanvas
-                  kind={kind}
-                  primary={theme.patternColor}
-                  secondary={theme.patternSecondary}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Ambient glow halo anchored behind the book */}
       <div
-        className="backdrop-halo"
+        className={`bg-blob-main${blobPulse ? ' is-nav-shift' : ''}`}
         style={{
-          background: `radial-gradient(circle, ${theme.glowColor} 0%, transparent 68%)`,
+          top: blob.top,
+          left: blob.left,
+          width: blob.size,
+          height: blob.size,
         }}
       />
     </div>
-  );
-};
-
-interface PatternCanvasProps {
-  kind: PatternKind;
-  primary: string;
-  secondary: string;
-}
-
-const PatternCanvas: React.FC<PatternCanvasProps> = ({
-  kind,
-  primary,
-  secondary,
-}) => {
-  const uid = `pat-${kind}`;
-
-  if (kind === 'isometric-lattice') {
-    return (
-      <svg className="pattern-svg pattern-drift-slow" width="100%" height="100%">
-        <defs>
-          <pattern id={uid} width="80" height="69.28" patternUnits="userSpaceOnUse">
-            <path
-              d="M0 34.64 L40 0 L80 34.64 L40 69.28 Z"
-              fill="none"
-              stroke={primary}
-              strokeWidth="0.9"
-            />
-            <path
-              d="M40 0 L40 69.28 M0 34.64 L80 34.64"
-              fill="none"
-              stroke={secondary}
-              strokeWidth="0.6"
-            />
-            <circle cx="40" cy="34.64" r="1.6" fill={primary} />
-          </pattern>
-        </defs>
-        <rect width="120%" height="120%" x="-10%" y="-10%" fill={`url(#${uid})`} />
-      </svg>
-    );
-  }
-
-  if (kind === 'editorial-dots') {
-    return (
-      <svg className="pattern-svg pattern-drift-medium" width="100%" height="100%">
-        <defs>
-          <pattern id={uid} width="44" height="44" patternUnits="userSpaceOnUse">
-            <circle cx="22" cy="22" r="1.5" fill={primary} />
-            <circle cx="0" cy="0" r="0.9" fill={secondary} />
-            <circle cx="44" cy="0" r="0.9" fill={secondary} />
-            <circle cx="0" cy="44" r="0.9" fill={secondary} />
-            <circle cx="44" cy="44" r="0.9" fill={secondary} />
-            <path
-              d="M22 14 V30 M14 22 H30"
-              stroke={secondary}
-              strokeWidth="0.55"
-            />
-          </pattern>
-        </defs>
-        <rect width="120%" height="120%" x="-10%" y="-10%" fill={`url(#${uid})`} />
-      </svg>
-    );
-  }
-
-  if (kind === 'parametric-waves') {
-    return (
-      <svg className="pattern-svg pattern-drift-wave" width="100%" height="100%">
-        <defs>
-          <pattern id={uid} width="120" height="60" patternUnits="userSpaceOnUse">
-            <path
-              d="M0 30 Q30 4 60 30 T120 30"
-              fill="none"
-              stroke={primary}
-              strokeWidth="1.05"
-            />
-            <path
-              d="M0 45 Q30 19 60 45 T120 45"
-              fill="none"
-              stroke={secondary}
-              strokeWidth="0.75"
-            />
-            <path
-              d="M0 15 Q30 -11 60 15 T120 15"
-              fill="none"
-              stroke={secondary}
-              strokeWidth="0.6"
-            />
-            <circle cx="60" cy="30" r="1.6" fill={primary} />
-          </pattern>
-        </defs>
-        <rect width="120%" height="120%" x="-10%" y="-10%" fill={`url(#${uid})`} />
-      </svg>
-    );
-  }
-
-  if (kind === 'triangular-truss') {
-    return (
-      <svg className="pattern-svg pattern-drift-slow" width="100%" height="100%">
-        <defs>
-          <pattern id={uid} width="72" height="62.35" patternUnits="userSpaceOnUse">
-            <polygon
-              points="36,0 72,62.35 0,62.35"
-              fill="none"
-              stroke={primary}
-              strokeWidth="0.85"
-            />
-            <line
-              x1="0"
-              y1="0"
-              x2="72"
-              y2="0"
-              stroke={secondary}
-              strokeWidth="0.6"
-            />
-            <line
-              x1="18"
-              y1="31.17"
-              x2="54"
-              y2="31.17"
-              stroke={secondary}
-              strokeWidth="0.7"
-            />
-            <circle cx="36" cy="0" r="1.4" fill={primary} />
-          </pattern>
-        </defs>
-        <rect width="120%" height="120%" x="-10%" y="-10%" fill={`url(#${uid})`} />
-      </svg>
-    );
-  }
-
-  if (kind === 'blueprint-grid') {
-    return (
-      <svg className="pattern-svg pattern-drift-medium" width="100%" height="100%">
-        <defs>
-          <pattern id={uid} width="96" height="96" patternUnits="userSpaceOnUse">
-            <path
-              d="M24 0 V96 M48 0 V96 M72 0 V96 M0 24 H96 M0 48 H96 M0 72 H96"
-              stroke={secondary}
-              strokeWidth="0.55"
-            />
-            <path
-              d="M96 0 H0 V96"
-              fill="none"
-              stroke={primary}
-              strokeWidth="1.05"
-            />
-            <circle cx="48" cy="48" r="10" fill="none" stroke={primary} strokeWidth="0.7" strokeDasharray="3 3" />
-          </pattern>
-        </defs>
-        <rect width="120%" height="120%" x="-10%" y="-10%" fill={`url(#${uid})`} />
-      </svg>
-    );
-  }
-
-  return (
-    <svg className="pattern-svg pattern-drift-slow" width="100%" height="100%">
-      <defs>
-        <pattern id={uid} width="120" height="120" patternUnits="userSpaceOnUse">
-          <circle cx="60" cy="60" r="46" fill="none" stroke={secondary} strokeWidth="0.75" />
-          <circle cx="60" cy="60" r="24" fill="none" stroke={primary} strokeWidth="0.85" strokeDasharray="4 4" />
-          <line x1="60" y1="6" x2="60" y2="114" stroke={secondary} strokeWidth="0.55" />
-          <line x1="6" y1="60" x2="114" y2="60" stroke={secondary} strokeWidth="0.55" />
-          <circle cx="60" cy="60" r="2" fill={primary} />
-        </pattern>
-      </defs>
-      <rect width="120%" height="120%" x="-10%" y="-10%" fill={`url(#${uid})`} />
-    </svg>
   );
 };

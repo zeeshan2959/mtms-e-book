@@ -8,7 +8,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Sparkles,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -20,7 +19,6 @@ import { BOOK_SPREADS } from './data/bookPages';
 
 export function App() {
   const [spreadIndex, setSpreadIndex] = useState(0);
-  const [patternEnabled, setPatternEnabled] = useState(true);
   const [autoPlay, setAutoPlay] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -47,7 +45,6 @@ export function App() {
     setSpreadIndex((prev) => (prev > 0 ? prev - 1 : prev));
   }, []);
 
-  // Keyboard navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
@@ -73,7 +70,6 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goNext, goPrev, maxSpread]);
 
-  // Auto-play presentation mode
   useEffect(() => {
     if (!autoPlay) return;
     const timer = window.setInterval(() => {
@@ -82,7 +78,6 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [autoPlay, maxSpread]);
 
-  // Sync fullscreen listener
   useEffect(() => {
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -99,16 +94,14 @@ export function App() {
         await document.exitFullscreen();
       }
     } catch {
-      // Ignore if fullscreen is blocked by environment
+      // Ignore if fullscreen is blocked
     }
   };
 
   return (
     <div className="app-shell">
-      {/* Morphing Dynamic Background + Pattern Canvas */}
-      <DynamicBackdrop theme={currentSpread.theme} patternEnabled={patternEnabled} />
+      <DynamicBackdrop spreadIndex={spreadIndex} />
 
-      {/* Top Glass Studio Bar */}
       <header className="studio-topbar">
         <div className="topbar-left">
           <button
@@ -125,7 +118,6 @@ export function App() {
           </button>
         </div>
 
-        {/* Live Animated Pattern Indicator */}
         <div className="topbar-center">
           <div className="pattern-status-pill" key={currentSpread.theme.id}>
             <span
@@ -133,23 +125,10 @@ export function App() {
               style={{ backgroundColor: currentSpread.theme.accentColor }}
             />
             <span className="status-chapter">{currentSpread.theme.chapter}</span>
-            <span className="status-sep">·</span>
-            <span className="status-pattern">{currentSpread.theme.label}</span>
           </div>
         </div>
 
-        {/* Toolbar Controls */}
         <div className="topbar-right">
-          <button
-            type="button"
-            className={`hud-btn ${patternEnabled ? 'is-active' : ''}`}
-            onClick={() => setPatternEnabled((p) => !p)}
-            title="Toggle dynamic background pattern"
-          >
-            <Sparkles size={15} />
-            <span className="hud-btn-label">Pattern</span>
-          </button>
-
           <button
             type="button"
             className={`hud-btn ${autoPlay ? 'is-active' : ''}`}
@@ -208,10 +187,17 @@ export function App() {
           >
             {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
+
+          <div className="mtms-logo-badge" title="MTMS Engineering">
+            <img
+              src="/Logo.svg"
+              alt="MTMS Engineering"
+              className="mtms-logo-img"
+            />
+          </div>
         </div>
       </header>
 
-      {/* Main 3D Booklet Stage */}
       <main className="studio-stage">
         <button
           type="button"
@@ -250,7 +236,6 @@ export function App() {
         </button>
       </main>
 
-      {/* Chapters Slide-Over Drawer */}
       {tocOpen && (
         <aside className="chapters-drawer" aria-label="Booklet Chapters">
           <div className="drawer-header">
@@ -284,9 +269,7 @@ export function App() {
                   />
                   <div className="drawer-meta">
                     <span className="drawer-title">{sp.title}</span>
-                    <span className="drawer-sub">
-                      {sp.subtitle} · {sp.theme.label}
-                    </span>
+                    <span className="drawer-sub">{sp.subtitle}</span>
                   </div>
                 </button>
               );
@@ -295,7 +278,6 @@ export function App() {
         </aside>
       )}
 
-      {/* Bottom Scrubber Dock */}
       <footer className="studio-bottombar">
         <div className="spread-pills" role="tablist" aria-label="Page spreads">
           {BOOK_SPREADS.map((sp) => {

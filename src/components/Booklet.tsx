@@ -17,7 +17,6 @@ export const Booklet: React.FC<BookletProps> = ({
   const totalSheets = sheets.length; // 6 sheets -> spreadIndex 0..6
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Interactive drag state
   const [dragState, setDragState] = useState<{
     sheetIndex: number;
     direction: 'next' | 'prev';
@@ -35,9 +34,8 @@ export const Booklet: React.FC<BookletProps> = ({
   } | null>(null);
 
   // Subtle 3D studio tilt following pointer
-  const [tilt, setTilt] = useState({ rx: 3.5, ry: 0 });
+  const [tilt, setTilt] = useState({ rx: 3.2, ry: 0 });
 
-  // Track which sheets are mid-transition for curl shadows, z-index, and settle pulse
   const [transitioning, setTransitioning] = useState<{
     from: number;
     to: number;
@@ -53,7 +51,7 @@ export const Booklet: React.FC<BookletProps> = ({
       const maxDelta = Math.abs(spreadIndex - from);
       const timer = window.setTimeout(() => {
         setTransitioning(null);
-      }, 950 + maxDelta * 75);
+      }, 940 + maxDelta * 75);
       return () => window.clearTimeout(timer);
     }
   }, [spreadIndex]);
@@ -64,13 +62,13 @@ export const Booklet: React.FC<BookletProps> = ({
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
     setTilt({
-      rx: 3.5 - ny * 4.5,
-      ry: nx * 5.2,
+      rx: 3.2 - ny * 4.2,
+      ry: nx * 4.8,
     });
   }, []);
 
   const handleStageMouseLeave = useCallback(() => {
-    setTilt({ rx: 3.5, ry: 0 });
+    setTilt({ rx: 3.2, ry: 0 });
   }, []);
 
   const handlePointerDown = useCallback(
@@ -118,9 +116,9 @@ export const Booklet: React.FC<BookletProps> = ({
 
       let progress = 0;
       if (drag.direction === 'next') {
-        progress = Math.max(0, Math.min(1, -dx / (drag.width * 1.1)));
+        progress = Math.max(0, Math.min(1, -dx / (drag.width * 1.08)));
       } else {
-        progress = Math.max(0, Math.min(1, dx / (drag.width * 1.1)));
+        progress = Math.max(0, Math.min(1, dx / (drag.width * 1.08)));
       }
 
       drag.progress = progress;
@@ -165,6 +163,7 @@ export const Booklet: React.FC<BookletProps> = ({
 
   const isClosedFront = spreadIndex === 0;
   const isClosedBack = spreadIndex === totalSheets;
+  const isOpen = !isClosedFront && !isClosedBack;
 
   let bookShiftPercent = 0;
   if (isClosedFront) bookShiftPercent = -25;
@@ -178,9 +177,16 @@ export const Booklet: React.FC<BookletProps> = ({
     }
   }
 
-  // Physical stacked page edge thickness on left & right sides
-  const leftStackRatio = spreadIndex / totalSheets;
-  const rightStackRatio = (totalSheets - spreadIndex) / totalSheets;
+  // Smooth continuous left & right stack counts (including during drag)
+  const effectiveSpread = dragState
+    ? dragState.direction === 'next'
+      ? spreadIndex + dragState.progress
+      : spreadIndex - dragState.progress
+    : spreadIndex;
+
+  const leftStackWidth = Math.round((effectiveSpread / totalSheets) * 16);
+  const rightStackWidth = Math.round(((totalSheets - effectiveSpread) / totalSheets) * 16);
+
   const turnDir = transitioning
     ? transitioning.to > transitioning.from
       ? 'next'
@@ -200,7 +206,7 @@ export const Booklet: React.FC<BookletProps> = ({
         ref={containerRef}
         className={`booklet-stage ${isClosedFront ? 'is-closed-front' : ''} ${
           isClosedBack ? 'is-closed-back' : ''
-        } ${transitioning ? 'is-book-animating' : ''}`}
+        } ${isOpen ? 'is-open' : ''} ${dragState ? 'is-stage-dragging' : ''}`}
         style={{
           transform: `translateX(${bookShiftPercent}%)`,
         }}
@@ -212,30 +218,49 @@ export const Booklet: React.FC<BookletProps> = ({
           }`}
         />
 
-        {/* Physical paper stack edge thickness (left & right stacks) */}
-        {!isClosedFront && (
-          <div
-            className="paper-stack-edge stack-left"
-            style={{
-              width: `${Math.max(4, Math.round(leftStackRatio * 14))}px`,
-              opacity: spreadIndex > 0 ? 1 : 0,
-            }}
-          />
-        )}
-        {!isClosedBack && (
-          <div
-            className="paper-stack-edge stack-right"
-            style={{
-              width: `${Math.max(4, Math.round(rightStackRatio * 14))}px`,
-              opacity: spreadIndex < totalSheets ? 1 : 0,
-            }}
-          />
-        )}
+        {/* LEFT BOOK COVER BOARD (visible when left side has opened pages) */}
+        <div
+          className={`book-board board-left ${
+            effectiveSpread > 0.08 ? 'is-visible' : ''
+          }`}
+        />
 
-        {/* Central physical spine crease shadow when open */}
-        {!isClosedFront && !isClosedBack && <div className="booklet-spine-crease" />}
+        {/* RIGHT BOOK COVER BOARD (visible when right side has unflipped pages) */}
+        <div
+          className={`book-board board-right ${
+            effectiveSpread < totalSheets - 0.08 ? 'is-visible' : ''
+          }`}
+        />
 
-        {/* Sweeping cast shadow over the underlying spread during click/auto flip */}
+        {/* LEFT FORE-EDGE (Book side paper thickness on left) */}
+        <div
+          className="book-fore-edge fore-left"
+          style={{
+            width: `${leftStackWidth}px`,
+            opacity: leftStackWidth > 0 ? 1 : 0,
+          }}
+        />
+
+        {/* RIGHT FORE-EDGE (Book side paper thickness on right) */}
+        <div
+          className="book-fore-edge fore-right"
+          style={{
+            width: `${rightStackWidth}px`,
+            opacity: rightStackWidth > 0 ? 1 : 0,
+          }}
+        />
+
+        {/* BOUND SPINE RIBBON (visible on left edge of closed front cover & right edge of closed back cover, and center joint when open) */}
+        <div
+          className={`book-spine-joint ${isOpen ? 'is-open-spine' : ''} ${
+            isClosedFront ? 'is-closed-left-spine' : ''
+          } ${isClosedBack ? 'is-closed-right-spine' : ''}`}
+        />
+
+        {/* Central physical spine gutter shadow when open */}
+        <div className={`booklet-spine-crease ${isOpen ? 'is-visible' : ''}`} />
+
+        {/* Sweeping cast shadow over the opposing page during click/auto flip */}
         {transitioning && turnDir && (
           <div
             key={transitioning.key}
@@ -263,7 +288,7 @@ export const Booklet: React.FC<BookletProps> = ({
           </div>
         )}
 
-        {/* Physical sheets stacked in 3D space */}
+        {/* Physical double-sided sheets stacked in 3D space */}
         {sheets.map((sheet, idx) => {
           const isFlipped = idx < spreadIndex;
           const isDragged = dragState?.sheetIndex === idx;
@@ -281,7 +306,7 @@ export const Booklet: React.FC<BookletProps> = ({
                 transitioning.to > transitioning.from ? 'next' : 'prev';
               const step =
                 transitioning.to > transitioning.from ? idx - minT : maxT - 1 - idx;
-              transitionDelay = `${step * 70}ms`;
+              transitionDelay = `${step * 75}ms`;
             }
           }
 
@@ -295,7 +320,7 @@ export const Booklet: React.FC<BookletProps> = ({
 
           let zIndex = isFlipped ? idx + 1 : totalSheets - idx + 1;
           if (isDragged) {
-            zIndex = 65;
+            zIndex = 70;
           } else if (isTurning) {
             const minT = Math.min(transitioning!.from, transitioning!.to);
             const maxT = Math.max(transitioning!.from, transitioning!.to);
@@ -303,13 +328,10 @@ export const Booklet: React.FC<BookletProps> = ({
               turningDirection === 'next' ? 40 + (idx - minT) : 40 + (maxT - idx);
           }
 
-          // Lift & elastic arch during drag
+          // Continuous drag lighting intensity & paper lift
           const normAngle = Math.abs(angle) / 180;
           const midTurnIntensity = Math.sin(normAngle * Math.PI);
-          const dragLiftZ = isDragged ? Math.round(midTurnIntensity * 28) : 0;
-          const dragArchSkew = isDragged
-            ? (dragState!.direction === 'next' ? -1 : 1) * midTurnIntensity * 2.2
-            : 0;
+          const dragLiftZ = isDragged ? Math.round(midTurnIntensity * 26) : 0;
 
           return (
             <div
@@ -320,7 +342,7 @@ export const Booklet: React.FC<BookletProps> = ({
               style={{
                 zIndex,
                 transform: isDragged
-                  ? `translateZ(${dragLiftZ}px) rotateY(${angle}deg) skewY(${dragArchSkew}deg)`
+                  ? `translateZ(${dragLiftZ}px) rotateY(${angle}deg)`
                   : `rotateY(${angle}deg)`,
                 transitionDelay,
                 ['--turn-delay' as string]: transitionDelay,
@@ -328,48 +350,44 @@ export const Booklet: React.FC<BookletProps> = ({
             >
               {/* FRONT FACE (Right side when unflipped) */}
               <div className="sheet-face sheet-front">
-                {sheet.front}
-                <div className="sheet-spine-shadow shadow-front" />
-                <div
-                  className="sheet-turn-shade"
-                  style={
-                    isDragged
-                      ? { opacity: midTurnIntensity * 0.42 }
-                      : undefined
-                  }
-                />
-                <div
-                  className="sheet-turn-sheen"
-                  style={
-                    isDragged
-                      ? { opacity: midTurnIntensity * 0.34 }
-                      : undefined
-                  }
-                />
-                <div className="sheet-paper-edge edge-right" />
+                <div className="sheet-curl-body">
+                  {sheet.front}
+                  <div className="sheet-spine-shadow shadow-front" />
+                  <div
+                    className="sheet-turn-shade"
+                    style={
+                      isDragged ? { opacity: midTurnIntensity * 0.44 } : undefined
+                    }
+                  />
+                  <div
+                    className="sheet-turn-sheen"
+                    style={
+                      isDragged ? { opacity: midTurnIntensity * 0.36 } : undefined
+                    }
+                  />
+                  <div className="sheet-paper-edge edge-right" />
+                </div>
               </div>
 
               {/* BACK FACE (Left side when flipped) */}
               <div className="sheet-face sheet-back">
-                {sheet.back}
-                <div className="sheet-spine-shadow shadow-back" />
-                <div
-                  className="sheet-turn-shade"
-                  style={
-                    isDragged
-                      ? { opacity: midTurnIntensity * 0.42 }
-                      : undefined
-                  }
-                />
-                <div
-                  className="sheet-turn-sheen"
-                  style={
-                    isDragged
-                      ? { opacity: midTurnIntensity * 0.3 }
-                      : undefined
-                  }
-                />
-                <div className="sheet-paper-edge edge-left" />
+                <div className="sheet-curl-body">
+                  {sheet.back}
+                  <div className="sheet-spine-shadow shadow-back" />
+                  <div
+                    className="sheet-turn-shade"
+                    style={
+                      isDragged ? { opacity: midTurnIntensity * 0.44 } : undefined
+                    }
+                  />
+                  <div
+                    className="sheet-turn-sheen"
+                    style={
+                      isDragged ? { opacity: midTurnIntensity * 0.32 } : undefined
+                    }
+                  />
+                  <div className="sheet-paper-edge edge-left" />
+                </div>
               </div>
             </div>
           );

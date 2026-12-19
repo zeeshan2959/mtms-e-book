@@ -323,8 +323,8 @@ export function createBookSheets(onJumpToCover: () => void): SheetContent[] {
                 <strong>Matte Ivory 170 gsm · Cobalt Foil</strong>
               </div>
               <div>
-                <span>PATTERN ENGINE</span>
-                <strong>Dynamic Synchronized Vector Mesh</strong>
+                <span>PAGE ENGINE</span>
+                <strong>3D Double-Sided Physical Turn</strong>
               </div>
             </div>
 
